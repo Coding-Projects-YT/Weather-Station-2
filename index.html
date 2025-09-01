@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>3-Day Weather Forecast Visualizer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #222;
+      color: #fff;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .container {
+      max-width: 500px;
+      margin: 40px auto;
+      padding: 2rem;
+      background: rgba(0,0,0,0.5);
+      border-radius: 15px;
+      box-shadow: 0 0 40px #000a;
+      position: relative;
+      z-index: 2;
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 1rem;
+    }
+    label, input, button {
+      display: block;
+      width: 100%;
+      margin-bottom: 1rem;
+      font-size: 1.1rem;
+    }
+    button {
+      background: #4285F4;
+      color: #fff;
+      border: none;
+      padding: 0.8rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      transition: background 0.2s;
+    }
+    button:hover {
+      background: #2c6ad1;
+    }
+    .forecast {
+      margin-top: 2rem;
+    }
+    .day {
+      display: flex;
+      align-items: center;
+      margin-bottom: 1.5rem;
+      padding: 1rem;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.07);
+    }
+    .weather-anim {
+      width: 70px; height: 70px;
+      margin-right: 1.2rem;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .details {
+      flex: 1;
+    }
+    .error {
+      color: #f77;
+      font-weight: bold;
+      text-align: center;
+      margin-top: 1rem;
+    }
+    /* Simple background animation layers */
+    .bg-anim {
+      position: fixed;
+      left: 0; top: 0; width: 100vw; height: 100vh;
+      pointer-events: none;
+      z-index: 1;
+      overflow: hidden;
+    }
+    /* Cloud Animation */
+    .cloud {
+      position: absolute;
+      top: 15%;
+      left: -200px;
+      width: 180px;
+      height: 70px;
+      background: #fff;
+      border-radius: 80px;
+      box-shadow: 40px 0 0 0 #fff, 80px 0 0 0 #fff, 120px 0 0 0 #fff;
+      opacity: 0.2;
+      animation: cloudmove 35s linear infinite;
+    }
+    .cloud2 {
+      top: 45%;
+      left: -250px;
+      width: 120px;
+      height: 50px;
+      box-shadow: 30px 0 0 0 #fff, 60px 0 0 0 #fff, 90px 0 0 0 #fff;
+      animation-duration: 50s;
+    }
+    @keyframes cloudmove {
+      0% { left: -200px; }
+      100% { left: 110vw; }
+    }
+    /* Rain Animation */
+    .rain-drop {
+      position: absolute;
+      border-radius: 50%;
+      width: 4px; height: 12px;
+      background: #55e;
+      opacity: 0.4;
+      animation: raindrop 1.5s linear infinite;
+    }
+    @keyframes raindrop {
+      0% { top: -20px; opacity: 0.5; }
+      80% { opacity: 0.7;}
+      100% { top: 100vh; opacity: 0;}
+    }
+    /* Sun Animation */
+    .sun {
+      position: absolute;
+      left: 80vw; top: 4vh;
+      width: 100px; height: 100px;
+      background: radial-gradient(circle, #ffe066 70%, #ffd700 100%);
+      border-radius: 50%;
+      box-shadow: 0 0 60px 20px #ffe06677;
+      animation: sunpulse 3s ease-in-out infinite;
+      opacity: 0.25;
+    }
+    @keyframes sunpulse {
+      0%, 100% { filter: brightness(1);}
+      50% { filter: brightness(1.3);}
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-anim" id="bg-anim">
+    <!-- Dynamic background animation layers will be injected here -->
+  </div>
+  <div class="container">
+    <h1>3-Day Weather Forecast</h1>
+    <form id="weatherForm">
+      <label for="location">Enter a place (city, country):</label>
+      <input type="text" id="location" required placeholder="e.g. London, UK" />
+      <button type="submit">Get Forecast</button>
+    </form>
+    <div class="error" id="errorMsg"></div>
+    <div class="forecast" id="forecast"></div>
+  </div>
+  <script>
+    // --- Weather API (Open-Meteo, no key required) ---
+    async function getWeather(lat, lon) {
+      // Get the next 3 days forecast
+      const today = new Date();
+      const endDate = new Date(today);
+      endDate.setDate(today.getDate() + 2); // 3 days including today
+      const startStr = today.toISOString().slice(0,10);
+      const endStr = endDate.toISOString().slice(0,10);
+
+      // Open-Meteo API: https://open-meteo.com/
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,weathercode,precipitation_sum&timezone=auto&start_date=${startStr}&end_date=${endStr}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Weather API error");
+      return res.json();
+    }
+    // --- Geocoding API (Open-Meteo, no key required) ---
+    async function getCoords(place) {
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(place)}&count=1`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Geocoding error");
+      const data = await res.json();
+      if (!data.results || data.results.length === 0) throw new Error("Place not found");
+      return { lat: data.results[0].latitude, lon: data.results[0].longitude, name: data.results[0].name, country: data.results[0].country };
+    }
+    // --- Weather Animation Icons ---
+    function getWeatherAnim(weatherCode, precip) {
+      // Weather codes: https://open-meteo.com/en/docs#weathercode
+      // 0 = clear, 1 = mainly clear, 2 = partly cloudy, 3 = overcast, 45/48 = fog,
+      // 51-67 = drizzle/rain, 71-86 = snow, 95-99 = thunder
+      if (weatherCode === 0 || weatherCode === 1) return sunIcon();
+      if (weatherCode === 2 || weatherCode === 3 || weatherCode === 45 || weatherCode === 48) return cloudIcon();
+      if ((weatherCode >= 51 && weatherCode <= 67) || precip > 0.2) return rainIcon();
+      if (weatherCode >= 71 && weatherCode <= 86) return snowIcon();
+      if (weatherCode >= 95 && weatherCode <= 99) return thunderIcon();
+      return cloudIcon();
+    }
+    function sunIcon() {
+      return `<svg width="70" height="70"><circle cx="35" cy="35" r="22" fill="#ffe066"/><g>
+      <line x1="35" y1="5" x2="35" y2="22" stroke="#ffd700" stroke-width="3"/>
+      <line x1="35" y1="48" x2="35" y2="65" stroke="#ffd700" stroke-width="3"/>
+      <line x1="5" y1="35" x2="22" y2="35" stroke="#ffd700" stroke-width="3"/>
+      <line x1="48" y1="35" x2="65" y2="35" stroke="#ffd700" stroke-width="3"/>
+      <line x1="15" y1="15" x2="26" y2="26" stroke="#ffd700" stroke-width="3"/>
+      <line x1="55" y1="15" x2="44" y2="26" stroke="#ffd700" stroke-width="3"/>
+      <line x1="15" y1="55" x2="26" y2="44" stroke="#ffd700" stroke-width="3"/>
+      <line x1="55" y1="55" x2="44" y2="44" stroke="#ffd700" stroke-width="3"/>
+      </g></svg>`;
+    }
+    function cloudIcon() {
+      return `<svg width="70" height="70"><ellipse cx="35" cy="38" rx="22" ry="13" fill="#fff"/><ellipse cx="25" cy="38" rx="10" ry="8" fill="#dde"/><ellipse cx="50" cy="38" rx="11" ry="8" fill="#dde"/></svg>`;
+    }
+    function rainIcon() {
+      return `<svg width="70" height="70"><ellipse cx="35" cy="38" rx="22" ry="13" fill="#fff"/><ellipse cx="25" cy="38" rx="10" ry="8" fill="#dde"/><ellipse cx="50" cy="38" rx="11" ry="8" fill="#dde"/>
+      <line x1="30" y1="52" x2="28" y2="65" stroke="#55e" stroke-width="3"/>
+      <line x1="37" y1="51" x2="35" y2="65" stroke="#55e" stroke-width="3"/>
+      <line x1="44" y1="52" x2="42" y2="65" stroke="#55e" stroke-width="3"/>
+      </svg>`;
+    }
+    function snowIcon() {
+      return `<svg width="70" height="70"><ellipse cx="35" cy="38" rx="22" ry="13" fill="#fff"/><ellipse cx="25" cy="38" rx="10" ry="8" fill="#dde"/><ellipse cx="50" cy="38" rx="11" ry="8" fill="#dde"/>
+      <text x="19" y="62" font-size="30" fill="#eef">❄️</text></svg>`;
+    }
+    function thunderIcon() {
+      return `<svg width="70" height="70"><ellipse cx="35" cy="38" rx="22" ry="13" fill="#fff"/><polygon points="35,50 42,64 30,58 37,44" fill="#ffd700"/>
+      <line x1="35" y1="34" x2="35" y2="44" stroke="#ffd700" stroke-width="3"/>
+      </svg>`;
+    }
+    // --- Background Animation ---
+    function showBackgroundAnim(weatherCode) {
+      const bg = document.getElementById('bg-anim');
+      bg.innerHTML = ''; // clear all layers
+      if (weatherCode === 0 || weatherCode === 1) {
+        // Sun
+        bg.innerHTML += '<div class="sun"></div>';
+      }
+      if (weatherCode === 2 || weatherCode === 3 || weatherCode === 45 || weatherCode === 48) {
+        // Clouds (2 layers)
+        bg.innerHTML += '<div class="cloud"></div><div class="cloud cloud2"></div>';
+      }
+      if ((weatherCode >= 51 && weatherCode <= 67)) {
+        // Rain
+        for(let i=0; i<18; i++) {
+          const left = Math.random()*100+"vw";
+          const delay = Math.random()*1.5+"s";
+          bg.innerHTML += `<div class="rain-drop" style="left:${left};animation-delay:${delay};"></div>`;
+        }
+        // Also add clouds
+        bg.innerHTML += '<div class="cloud"></div><div class="cloud cloud2"></div>';
+      }
+      if (weatherCode >= 71 && weatherCode <= 86) {
+        // Snow: clouds + emoji
+        bg.innerHTML += '<div class="cloud"></div><div class="cloud cloud2"></div>';
+        for(let i=0; i<12; i++) {
+          const left = Math.random()*100+"vw";
+          const delay = Math.random()*1.5+"s";
+          bg.innerHTML += `<div style="position:absolute;left:${left};top:-30px;font-size:2.5rem;animation:raindrop 2s linear infinite;animation-delay:${delay};">❄️</div>`;
+        }
+      }
+      if (weatherCode >= 95 && weatherCode <= 99) {
+        // Thunder: clouds + lightning emoji
+        bg.innerHTML += '<div class="cloud"></div><div class="cloud cloud2"></div>';
+        for(let i=0; i<7; i++) {
+          const left = Math.random()*100+"vw";
+          const delay = Math.random()*1.5+"s";
+          bg.innerHTML += `<div style="position:absolute;left:${left};top:-30px;font-size:2.7rem;animation:raindrop 1.2s linear infinite;animation-delay:${delay};">⚡️</div>`;
+        }
+      }
+    }
+    // --- Date Formatting ---
+    function formatDay(dateStr) {
+      const d = new Date(dateStr);
+      return d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    }
+    // --- Form Event ---
+    document.getElementById('weatherForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const locVal = document.getElementById('location').value.trim();
+      const errorMsg = document.getElementById('errorMsg');
+      const forecastDiv = document.getElementById('forecast');
+      errorMsg.textContent = '';
+      forecastDiv.innerHTML = '';
+      try {
+        const coords = await getCoords(locVal);
+        const data = await getWeather(coords.lat, coords.lon);
+        const days = data.daily.time.length;
+        let html = `<h2>Weather for ${coords.name}, ${coords.country}</h2>`;
+        for (let i = 0; i < days; i++) {
+          html += `<div class="day">
+            <div class="weather-anim">${getWeatherAnim(data.daily.weathercode[i], data.daily.precipitation_sum[i])}</div>
+            <div class="details">
+              <strong>${formatDay(data.daily.time[i])}</strong><br>
+              Temp: ${data.daily.temperature_2m_min[i]}&deg;C - ${data.daily.temperature_2m_max[i]}&deg;C<br>
+              Precipitation: ${data.daily.precipitation_sum[i]} mm
+            </div>
+          </div>`;
+        }
+        forecastDiv.innerHTML = html;
+        // Show background animation based on first forecast day
+        showBackgroundAnim(data.daily.weathercode[0]);
+      } catch (err) {
+        errorMsg.textContent = "Error: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
